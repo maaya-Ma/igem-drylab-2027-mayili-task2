@@ -624,30 +624,33 @@ function drawLabels(s) {
   if (!all.length) return;
   const c = centroid(all);
 
-  for (const ct of s.contacts) {
+  // 标签分三圈错开（近/中/远），否则界面上的残基标签会挤成一团
+  const tiers = [5.0, 8.8, 12.6];
+
+  s.contacts.forEach((ct, i) => {
     const atom = viewer.selectedAtoms({ chain: ct.chain, resi: ct.resi, atom: "CA" })[0]
               || viewer.selectedAtoms({ chain: ct.chain, resi: ct.resi })[0];
-    if (!atom) continue;
+    if (!atom) return;
 
     const dx = atom.x - c.x, dy = atom.y - c.y, dz = atom.z - c.z;
     const L = Math.hypot(dx, dy, dz) || 1;
-    const k = 4.2;
+    const k = tiers[i % tiers.length];
     const pos = { x: atom.x + (dx / L) * k, y: atom.y + (dy / L) * k, z: atom.z + (dz / L) * k };
 
     try {
       viewer.addCylinder({
         start: { x: atom.x, y: atom.y, z: atom.z }, end: pos,
-        radius: 0.032, color: C.leader, fromCap: 1, toCap: 1,
+        radius: 0.028, color: C.leader, fromCap: 1, toCap: 1,
       });
     } catch (err) { /* 引线失败不影响标签 */ }
 
     viewer.addLabel(ct.resn + ct.resi, {
-      position: pos, fontSize: 11,
-      fontColor: C.labelInk, backgroundColor: C.labelBg, backgroundOpacity: 0.86,
+      position: pos, fontSize: 10,
+      fontColor: C.labelInk, backgroundColor: C.labelBg, backgroundOpacity: 0.92,
       borderColor: "#1e4457", borderThickness: 1,
       showBackground: true, inFront: true,
     });
-  }
+  });
   viewer.render();
 }
 
