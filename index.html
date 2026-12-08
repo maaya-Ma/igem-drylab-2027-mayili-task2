@@ -632,23 +632,40 @@ function drawLabels(s) {
   if (!all.length) return;
   const c = centroid(all);
 
-  // 标签分三圈错开（近/中/远），否则界面上的残基标签会挤成一团
+  // 标签分三圈错开（近/中/远），再按最小间距剔除会互相压住的标签。
+  // 3Dmol 没有暴露屏幕坐标投影，这里用世界坐标距离做近似：
+  // 1 Å 大约对应 15–20 px，3.2 Å 的间距足以让两个标签不叠在一起。
   const tiers = [5.0, 8.8, 12.6];
+  const MIN_SEP = 3.2;
+  const placed = [];
 
-  s.contacts.forEach((ct, i) => {
+  const queue = s.contacts.map((ct, i) => {
     const atom = viewer.selectedAtoms({ chain: ct.chain, resi: ct.resi, atom: "CA" })[0]
               || viewer.selectedAtoms({ chain: ct.chain, resi: ct.resi })[0];
-    if (!atom) return;
+    return atom ? { ct, atom, tier: i } : null;
+  }).filter(Boolean);
 
+  for (const item of queue) {
+    const { ct, atom } = item;
     const dx = atom.x - c.x, dy = atom.y - c.y, dz = atom.z - c.z;
     const L = Math.hypot(dx, dy, dz) || 1;
-    const k = tiers[i % tiers.length];
-    const pos = { x: atom.x + (dx / L) * k, y: atom.y + (dy / L) * k, z: atom.z + (dz / L) * k };
+
+    let pos = null;
+    for (let t = 0; t < tiers.length; t++) {
+      const k = tiers[(item.tier + t) % tiers.length];
+      const cand = { x: atom.x + (dx / L) * k, y: atom.y + (dy / L) * k, z: atom.z + (dz / L) * k };
+      const clash = placed.some(p =>
+        Math.hypot(p.x - cand.x, p.y - cand.y, p.z - cand.z) < MIN_SEP);
+      if (!clash) { pos = cand; break; }
+    }
+    if (!pos) continue;                     // 三圈都放不下就跳过，避免糊成一团
+
+    placed.push(pos);
 
     try {
       viewer.addCylinder({
         start: { x: atom.x, y: atom.y, z: atom.z }, end: pos,
-        radius: 0.028, color: C.leader, fromCap: 1, toCap: 1,
+        radius: 0.026, color: C.leader, fromCap: 1, toCap: 1,
       });
     } catch (err) { /* 引线失败不影响标签 */ }
 
@@ -658,7 +675,7 @@ function drawLabels(s) {
       borderColor: "#1e4457", borderThickness: 1,
       showBackground: true, inFront: true,
     });
-  });
+  }
   viewer.render();
 }
 
